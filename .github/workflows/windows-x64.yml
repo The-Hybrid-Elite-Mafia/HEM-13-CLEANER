@@ -1,0 +1,27 @@
+name: HEM-13-CLEANER Windows x64
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DENABLE_AI_WORKER=OFF -DBUILD_TESTING=ON
+      - name: Compile
+        run: cmake --build build --config Release --parallel 2
+      - name: Verify
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Save Windows standalone and assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: HEM-13-CLEANER-Windows-x64
+          path: |
+            build/Release/hem13_cleaner.exe
+            build/Release/hem13_cli.exe
+            build/Release/assets/faceplate.png
+            build/Release/assets/control_atlas.png
+          if-no-files-found: error

@@ -1,0 +1,20 @@
+[
+  {
+    "file": "faceplate.png",
+    "width": 3840,
+    "height": 2160,
+    "sha256": "6a76f2ad630c526a1c578fb4fcb01eb9e508a3b04c8c2337e9bb7011b96fb990"
+  },
+  {
+    "file": "control_atlas.png",
+    "width": 1672,
+    "height": 941,
+    "sha256": "6482089a24b5dcf491a53e19be1ad986e4b3fd52337745a28e863ae2d4c406a2"
+  },
+  {
+    "file": "parts_reference.png",
+    "width": 3840,
+    "height": 2160,
+    "sha256": "4e0fe9b3606d24d0e8062c83202a5ea77fc037ab350a3ee972ee20d35e6c56b7"
+  }
+]
