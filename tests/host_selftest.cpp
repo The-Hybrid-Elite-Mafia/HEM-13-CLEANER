@@ -35,9 +35,12 @@ void run(hem::vst::InsertChain& chain, int blocks, double& inRms, double& outRms
         }
         l = dry; r = dry;
         chain.process(l.data(), r.data(), n, t);
+        // Measure over exactly 10 cycles (480 samples) so a plug-in's delay
+        // shifting the tone does not change the reading.
+        constexpr int m = 480;
         double si = 0, so = 0;
-        for (int i = 0; i < n; ++i) { si += dry[static_cast<std::size_t>(i)] * dry[static_cast<std::size_t>(i)]; so += l[static_cast<std::size_t>(i)] * l[static_cast<std::size_t>(i)]; }
-        inRms = std::sqrt(si / n); outRms = std::sqrt(so / n);
+        for (int i = 0; i < m; ++i) { si += dry[static_cast<std::size_t>(i)] * dry[static_cast<std::size_t>(i)]; so += l[static_cast<std::size_t>(i)] * l[static_cast<std::size_t>(i)]; }
+        inRms = std::sqrt(si / m); outRms = std::sqrt(so / m);
         t.samplePosition += n;
     }
 }
@@ -78,7 +81,7 @@ int main(int argc, char** argv) {
 
     chain.setBypassed(2, true);
     run(chain, 20, in, out);
-    check(chain.bypassed(2) && std::fabs(db(out) - db(in)) < 0.05, "BYPASS gives back the dry signal (level within 0.05 dB)", num(db(out) - db(in)) + " dB");
+    check(chain.bypassed(2) && std::fabs(db(out) - db(in)) < 0.01, "BYPASS gives back the dry signal (level within 0.01 dB)", num(db(out) - db(in)) + " dB");
     chain.setBypassed(2, false);
 
     chain.remove(2);
