@@ -124,6 +124,23 @@ if(HEM13_BUILD_VST3)
   include(cmake/Vst3.cmake)
 endif()
 
+# ---- Plug-in rack: host the user's VST3 plug-ins inside the standalone ------
+set(HEM_HOST_APP_NAME "Hybrid Elite Mafia - HEM-13-CLEANER Claude")
+if(HEM13_VST3_SDK_DIR)
+  set(HEM_HOST_SDK_DIR "${HEM13_VST3_SDK_DIR}")
+elseif(DEFINED _hem13_vst3_sdk)
+  set(HEM_HOST_SDK_DIR "${_hem13_vst3_sdk}")
+endif()
+include(cmake/HemVst3Host.cmake)
+if(WIN32)
+  target_link_libraries(HEM13Cleaner PRIVATE hem_vst_host)
+endif()
+if(HEM13_BUILD_TESTS AND HEM13_BUILD_VST3 AND NOT CMAKE_CROSSCOMPILING)
+  enable_testing()
+  get_target_property(_hem13_rack_pkg HEM13Cleaner_VST3 SMTG_PLUGIN_PACKAGE_PATH)
+  add_test(NAME hem13_plugin_rack_host COMMAND hem_host_selftest ${_hem13_rack_pkg} $<TARGET_FILE:hem_vst3_probe>)
+endif()
+
 # ---- verification ---------------------------------------------------------------
 if(HEM13_BUILD_TESTS)
   add_executable(hem13_control_sweep tests/hem13_control_sweep.cpp)

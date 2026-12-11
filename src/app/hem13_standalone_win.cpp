@@ -29,6 +29,8 @@
 #include "hem13/RackController.hpp"
 #include "hem13/RackEngine.hpp"
 #include "hem13/RackStateBridge.hpp"
+#include "rack/PluginRackWindow.hpp"
+#include "vst/InsertChain.hpp"
 
 #include <algorithm>
 #include <array>
@@ -50,7 +52,7 @@ constexpr std::uint32_t kMaxBlock = 4096;
 enum : UINT {
     IDM_LOAD_STEMS = 100, IDM_LOAD_ONE, IDM_EXPORT, IDM_SAVE_STATE, IDM_LOAD_STATE, IDM_EXIT,
     IDM_PLAY, IDM_REWIND, IDM_RESET_ZERO, IDM_SETFILE_SAFE, IDM_SETFILE_HEAVY,
-    IDM_WASAPI_SHARED, IDM_WASAPI_EXCL, IDM_ASIO_BASE = 300
+    IDM_WASAPI_SHARED, IDM_WASAPI_EXCL, IDM_PLUGINS, IDM_ASIO_BASE = 300
 };
 
 std::string narrow(const std::wstring& w) {
@@ -114,9 +116,14 @@ public:
         if (vk == VK_HOME) { pos_.store(0, std::memory_order_release); return true; }
         if (ctrl && vk == 'O') { loadStems(); return true; }
         if (ctrl && vk == 'E') { exportAll(); return true; }
+        if (vk == VK_F6) { showRack(); return true; }
         return false;
     }
-    void onFrame() override { updateStatus(); }
+    void onFrame() override {
+        if (rack_) rack_->tick();
+        updateStatus();
+    }
+    void showRack() { if (rack_) rack_->show(frame_); }
 
 private:
     static LRESULT CALLBACK frameProc(HWND h, UINT m, WPARAM w, LPARAM l);
@@ -144,6 +151,12 @@ private:
     RackStateBridge bridge_;
     RackController ctl_;
     RackEngine engine_;
+    // Plug-in rack: up to 6 of the user's VST3 plug-ins on the master output
+    // (live playback and export). Audio thread: chain_.process only.
+    hem::vst::InsertChain chain_;
+    std::unique_ptr<hem::rack::PluginRackWindow> rack_;
+    std::string rackMsg_;                 // last rack report, shown for 5 s in the status line
+    ULONGLONG rackMsgUntil_ = 0;
     win::FaceplateWindow view_;
     std::array<Stem, kNumStems> stems_;
     std::array<std::vector<float>, 2 * kNumStems> scratch_;
@@ -187,6 +200,10 @@ void App::renderImpl(float* L, float* R, std::uint32_t frames) noexcept {
         inPtr_[static_cast<std::size_t>(2 * s + 1)] = dr;
     }
     engine_.process(inPtr_.data(), nullptr, L, R, frames);
+    hem::vst::TransportInfo t;
+    t.playing = play;
+    t.samplePosition = static_cast<std::int64_t>(p);
+    chain_.process(L, R, static_cast<int>(frames), t);
     if (play) pos_.store((p + frames) % lengthFrames_, std::memory_order_release);
 }
 
@@ -218,6 +235,11 @@ std::string App::startDevice() {
     if (!err.empty()) { deviceDesc_ = "audio error: " + err; return err; }
     deviceRate_ = out_->info().sampleRate;
     engine_.prepare(deviceRate_, kMaxBlock);           // device stopped: allocation allowed
+    {
+        std::string rackErr;
+        if (!chain_.setProcessSetup({deviceRate_, static_cast<int>(kMaxBlock), false}, rackErr))
+            deviceDesc_ = "plug-in: " + rackErr;
+    }
     rebuildPlaybackBuffers();
     err = out_->start(&App::render, this);
     if (!err.empty()) { out_.reset(); deviceDesc_ = "audio error: " + err; return err; }
@@ -372,12 +394,45 @@ void App::exportAll() {
             }
         }
     }
+    // Master mix through the plug-in rack (device stopped so the export is
+    // the only user of the chain; latency compensated).
+    const int rackCount = chain_.occupiedCount();
+    if (rackCount > 0) {
+        const bool wasRunning = deviceRunning_;
+        stopDevice();
+        std::string rackErr;
+        if (chain_.setProcessSetup({sr, 1024, true}, rackErr)) {
+            const auto rl = static_cast<std::size_t>(std::max(0, chain_.latencySamples()));
+            const std::size_t n = mix.ch[0].size();
+            std::vector<float> outL, outR, bl(1024), br(1024);
+            outL.reserve(n); outR.reserve(n);
+            hem::vst::TransportInfo t; t.playing = true;
+            for (std::size_t off = 0; off < n + rl; off += 1024) {
+                const std::size_t k = std::min<std::size_t>(1024, n + rl - off);
+                for (std::size_t i = 0; i < k; ++i) {
+                    const bool in = off + i < n;
+                    bl[i] = in ? mix.ch[0][off + i] : 0.0f;
+                    br[i] = in ? mix.ch[1][off + i] : 0.0f;
+                }
+                chain_.process(bl.data(), br.data(), static_cast<int>(k), t);
+                t.samplePosition += static_cast<std::int64_t>(k);
+                for (std::size_t i = 0; i < k; ++i)
+                    if (off + i >= rl && outL.size() < n) { outL.push_back(bl[i]); outR.push_back(br[i]); }
+            }
+            mix.ch[0] = std::move(outL); mix.ch[1] = std::move(outR);
+        } else {
+            error("A plug-in refused the export settings: " + rackErr + "\nThe master is exported without the plug-in rack.");
+        }
+        if (wasRunning) restartDevice(); else { std::string e2; chain_.setProcessSetup({deviceRate_, static_cast<int>(kMaxBlock), false}, e2); }
+    }
     std::string report;
     if (auto err = hc::wav::write(master, mix, true); !err.empty()) report += err + "\n";
     for (int s = 0; s < kNumStems; ++s)
         if (!stemPaths[static_cast<std::size_t>(s)].empty())
             if (auto err = hc::wav::write(stemPaths[static_cast<std::size_t>(s)], outs[static_cast<std::size_t>(s)], true); !err.empty()) report += err + "\n";
-    if (report.empty()) MessageBoxW(frame_, (L"Exported (float32 WAV, latency compensated):\n" + master.wstring()).c_str(), L"HEM-13-CLEANER", MB_OK | MB_ICONINFORMATION);
+    if (report.empty()) MessageBoxW(frame_, (L"Exported (float32 WAV, latency compensated):\n" + master.wstring() +
+                                             (rackCount > 0 ? L"\nMaster went through " + std::to_wstring(rackCount) + L" plug-in(s); the cleaned stems did not." : std::wstring())).c_str(),
+                                    L"HEM-13-CLEANER", MB_OK | MB_ICONINFORMATION);
     else error(report);
 }
 
@@ -453,6 +508,9 @@ void App::buildMenu() {
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(tr), L"&Transport");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(rack), L"&Rack");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(audioMenu_), L"&Audio");
+    HMENU plug = CreatePopupMenu();
+    AppendMenuW(plug, MF_STRING, IDM_PLUGINS, L"Open Plug-in Rack...\tF6");
+    AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(plug), L"&Plug-ins");
     SetMenu(frame_, bar);
 }
 
@@ -467,10 +525,14 @@ bool App::create(HINSTANCE inst, int show) {
     RegisterClassExW(&wc);
     RECT r{0, 0, 1600, 900};
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, TRUE);
-    frame_ = CreateWindowExW(0, wc.lpszClassName, L"HYBRID ELITE MAFIA — HEM-13-CLEANER", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+    frame_ = CreateWindowExW(0, wc.lpszClassName, L"HYBRID ELITE MAFIA \u2014 HEM-13-CLEANER (Claude) 0.2.1", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                              CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr, nullptr, inst, this);
     if (!frame_) return false;
     buildMenu();
+    rack_ = std::make_unique<hem::rack::PluginRackWindow>(chain_,
+        hem::rack::appDataFile(L"HEM-13-CLEANER Claude", L"vst3_cache.json"),
+        hem::rack::PluginRackWindow::Callbacks{nullptr, [this](const std::string& m) { rackMsg_ = m; rackMsgUntil_ = GetTickCount64() + 5000; }});
+    rack_->startScan(false);
     const std::string err = view_.loadAssets((exeDir() / L"assets").wstring());
     RECT c; GetClientRect(frame_, &c);
     view_.create(frame_, 0, 0, c.right, c.bottom);
@@ -494,10 +556,11 @@ void App::updateStatus() {
     char b[256];
     const double t = deviceRate_ > 0 ? static_cast<double>(pos_.load()) / deviceRate_ : 0.0;
     int loaded = 0; for (auto& s : stems_) loaded += s.src.frames() > 0;
-    std::snprintf(b, sizeof b, "%s | %s %.1fs | %d stems | PDC %u smp | glitches %llu | F5 = RESET_ALL_ZERO",
+    std::snprintf(b, sizeof b, "%s | %s %.1fs | %d stems | PDC %u smp | glitches %llu | rack: %s | F5 = RESET_ALL_ZERO | F6 = PLUG-INS",
                   deviceDesc_.c_str(), playing_.load() ? "PLAY" : "STOP", t, loaded, ctl_.meters().latencySamples,
-                  static_cast<unsigned long long>(out_ ? out_->glitchCount() : 0));
-    view_.setStatusLine(b);
+                  static_cast<unsigned long long>(out_ ? out_->glitchCount() : 0),
+                  rack_ ? rack_->summary().c_str() : "off");
+    view_.setStatusLine(GetTickCount64() < rackMsgUntil_ ? rackMsg_ : std::string(b));
 }
 
 LRESULT CALLBACK App::frameProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -528,6 +591,7 @@ LRESULT App::handle(UINT m, WPARAM w, LPARAM l) {
         case IDM_SETFILE_HEAVY: loadSetFile(kModeHeavy); break;
         case IDM_WASAPI_SHARED: backend_ = Backend::WasapiShared; restartDevice(); break;
         case IDM_WASAPI_EXCL: backend_ = Backend::WasapiExclusive; restartDevice(); break;
+        case IDM_PLUGINS: showRack(); return 0;
         default:
             if (id >= IDM_ASIO_BASE && id < IDM_ASIO_BASE + asioDrivers_.size()) {
                 backend_ = Backend::Asio; asioDriver_ = asioDrivers_[id - IDM_ASIO_BASE].name; restartDevice();
@@ -538,7 +602,7 @@ LRESULT App::handle(UINT m, WPARAM w, LPARAM l) {
         return 0;
     }
     case WM_CLOSE: DestroyWindow(frame_); return 0;
-    case WM_DESTROY: stopDevice(); view_.destroy(); PostQuitMessage(0); return 0;
+    case WM_DESTROY: stopDevice(); rack_.reset(); chain_.clear(); view_.destroy(); PostQuitMessage(0); return 0;
     default: break;
     }
     return DefWindowProcW(frame_, m, w, l);
@@ -567,6 +631,8 @@ int App::run() {
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
+    // The plug-in scanner starts this program as its crash-safe helper.
+    if (int probeExit = 0; hem::rack::runProbeFromCommandLine(probeExit)) return probeExit;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     int rc = 1;
