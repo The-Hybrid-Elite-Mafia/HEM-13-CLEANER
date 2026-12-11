@@ -3,7 +3,8 @@
     "file": "faceplate.png",
     "width": 3840,
     "height": 2160,
-    "sha256": "6a76f2ad630c526a1c578fb4fcb01eb9e508a3b04c8c2337e9bb7011b96fb990"
+    "sha256": "a0f5af5fe35525a6ffc2c85cb9da99be92460d01830278628aa74899e5caac0f",
+    "description": "3D cyan and amber, empty fixed faceplate. 1672x941 generation resized to the existing 3840x2160 package canvas. Live switches, dials and meters are separate atlas sprites."
   },
   {
     "file": "control_atlas.png",

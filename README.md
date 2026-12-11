@@ -1,16 +1,13 @@
-# HEM-13-CLEANER Standalone · 0.1.0
+# HEM-13-CLEANER Standalone · 0.1.1
 
-An isolated C++23 desktop source project for the Hybrid Elite Mafia. This bundle is **not an installer or a verified Windows binary**. No files in HybridCore or any other existing repository are modified or needed. There are no remotes, paid SDKs, cloud inference, accounts, or network dependencies. The optional manual CI workflow is included as source only. Nothing was pushed or dispatched.
+Portable Windows x64 audio cleanup rack for the Hybrid Elite Mafia. Download the Windows ZIP from the repository's latest successful Windows x64 Actions run, extract all files, then open `hem13_cleaner.exe`. Keep `assets` next to the executable. No installer or developer tools are needed to run the Windows package.
 
-## Build on Windows x64
+Version 0.1.1 uses the cyan/amber machined-metal faceplate without baking any live controls or meter states into the background. The 13 stem strips have the same controls and locations. At launch and on F1 reset, every dial is at its neutral detent, all trims and Master Out are at 0.0 dB, and no cleanup is applied. Meters start idle. Filter frequency and timing controls have safe defaults internally rather than invalid zero-Hz or zero-millisecond settings.
 
-CMake 3.24+ and a recent C++23 compiler with the Windows SDK are required. If the machine lacks a toolchain, run this from an administrator terminal (free Build Tools, subject to Microsoft's license terms):
+## Building from source
 
-```powershell
-winget install --exact --id Microsoft.VisualStudio.2022.BuildTools --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
-```
+The repository's Windows x64 GitHub Actions workflow is manual-only. No tools are installed on your PC. For people who already have a local Windows C++23 toolchain, the equivalent commands are:
 
-See [Microsoft's command-line installation documentation](https://learn.microsoft.com/en-us/visualstudio/install/use-command-line-parameters-to-install-visual-studio?view=vs-2022) and [workload IDs](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-build-tools?view=vs-2022). This project does not install anything automatically. After installation reopen the terminal:
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DENABLE_AI_WORKER=OFF -DBUILD_TESTING=ON

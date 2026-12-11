@@ -72,13 +72,20 @@ class Window {
             g.Restore(state);
         }else g.DrawString(s.c_str(),-1,&font,r,&fmt,&ink);
     }
-    void sprite(Graphics& g,std::string_view id,RectF box,float angle=0) {
+    void sprite(Graphics& g,std::string_view id,RectF box,float angle=0,float brightness=1.f) {
         if(!atlas_)return;
         for(const auto& a:sprites)if(a.id==id){
             const auto state=g.Save();g.TranslateTransform(box.X+box.Width*.5f,box.Y+box.Height*.5f);g.RotateTransform(angle);
             RectF r(-box.Width*.5f,-box.Height*.5f,box.Width,box.Height);
+            ImageAttributes attr;
+            if(brightness!=1.f) {
+                const ColorMatrix matrix{{{brightness,0,0,0,0},{0,brightness,0,0,0},{0,0,brightness,0,0},
+                    {0,0,0,1,0},{0,0,0,0,1}}};
+                attr.SetColorMatrix(&matrix);
+            }
             g.DrawImage(atlas_.get(),r,static_cast<float>(a.x),static_cast<float>(a.y),
-                static_cast<float>(a.w),static_cast<float>(a.h),UnitPixel);g.Restore(state);break;
+                static_cast<float>(a.w),static_cast<float>(a.h),UnitPixel,brightness==1.f?nullptr:&attr);
+            g.Restore(state);break;
         }
     }
     void fill(Graphics& g,RectF r,Color col){SolidBrush b(col);g.FillRectangle(&b,r);}
@@ -140,7 +147,9 @@ class Window {
                 if(v>.5f){Pen line(Color(255,48,213,233),1.f);g.DrawRectangle(&line,b);}
             }else if(s.kind=="meter")drawMeter(g,s,b,readDisplay(i));
             else if(s.kind=="vu"){
-                sprite(g,"vu",b);const auto meter=meters_.master[s.id=="master.vu_left"?0:1];
+                const auto meter=meters_.master[s.id=="master.vu_left"?0:1];
+                // The VU has a printed scale at rest; illuminate it only after a signal.
+                sprite(g,"vu",b,0.f,meter>0.f?1.f:.43f);
                 auto p=b;
                 p.X=b.X+b.Width*.19f;p.Y=b.Y+b.Height*.50f;p.Width=b.Width*.60f;p.Height=b.Height*.09f;
                 auto state=g.Save();const float ox=b.X+b.Width*.50f,oy=b.Y+b.Height*.86f;
@@ -262,7 +271,7 @@ public:
         AppendMenuW(menu,MF_STRING,analyzeId,L"Analyze (F3)");
         AppendMenuW(menu,MF_STRING,auditionId,L"Audition (F4)");
         AppendMenuW(menu,MF_STRING,stopId,L"Stop (Esc)");
-        hwnd_=CreateWindowExW(0,c.lpszClassName,L"THE HYBRID ELITE MAFIA | HEM-13-CLEANER",
+        hwnd_=CreateWindowExW(0,c.lpszClassName,L"THE HYBRID ELITE MAFIA | HEM-13-CLEANER 0.1.1",
             WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1380,810,nullptr,menu,h,this);
         return hwnd_!=nullptr;
     }

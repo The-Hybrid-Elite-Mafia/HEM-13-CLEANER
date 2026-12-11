@@ -62,6 +62,22 @@ int main(){
     auto p=Parameters::neutral();bool neutral=true;
     for(unsigned j=0;j<stemCount;++j)for(unsigned k=0;k<slots.size();++k)neutral&=p.get(k,j)==slots[k].neutral;
     check(neutral,"neutral C++ snapshot matches every manifest parameter on every strip");
+    bool gainsAndSwitchesOff=p.get(idx("master.gain"),0)==0;
+    for(unsigned k=0;k<slots.size();++k) {
+        const auto& s=slots[k];
+        if(s.kind=="toggle" || s.kind=="select" || s.id.ends_with(".trim"))
+            gainsAndSwitchesOff&=s.neutral==0;
+    }
+    check(gainsAndSwitchesOff,"0 dB trims and master, no toggled state or active preset");
+    for(unsigned j=0;j<stemCount;++j) {
+        gainsAndSwitchesOff &= p.get(idx("dc.enabled"),j)==0
+           && p.get(idx("filter.highpass"),j)==0 && p.get(idx("filter.lowpass"),j)==24000
+           && p.get(idx("mcra.attenuation"),j)==0 && p.get(idx("gate.range"),j)==0
+           && p.get(idx("declick.reduction"),j)==0 && p.get(idx("notch.cut"),j)==0
+           && p.get(idx("deess.depth"),j)==0 && p.get(idx("limiter.threshold"),j)==0
+           && p.get(idx("limiter.ceiling"),j)==0;
+    }
+    check(gainsAndSwitchesOff,"all eight cleanup stages are inert at reset on every stem");
     RackStateBridge br;Engine engine(br);Inputs in{};Block out{};
     run(engine,in,out);
     const auto& first=br.telemetry.latest();
@@ -84,6 +100,10 @@ int main(){
     in.fill(nullptr);run(engine,in,out);
     reset&=br.telemetry.latest().resetEpoch==1&&br.telemetry.latest().master[0]==0;
     check(reset,"reset publishes one coherent epoch across UI, DSP and telemetry");
+    bool silentMeters=first.master==std::array<float,2>{};
+    for(unsigned j=0;j<stemCount;++j) silentMeters &= first.level[j]==0 && !first.valid[j]
+        && first.reduction[j]==std::array<float,3>{} && first.sensors[j]==std::array<float,5>{};
+    check(silentMeters,"all channel, diagnostic and master meters are dark on silence");
 
     struct Tagged{std::uint32_t tag{};std::array<std::uint32_t,31> proof{};};
     TripleMailbox<Tagged> box;std::atomic<bool> done{false};bool intact=true;unsigned last=0;
