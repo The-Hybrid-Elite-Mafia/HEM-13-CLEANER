@@ -6,7 +6,7 @@
 #ifndef AppVersion
   #define AppVersion "0.2.0"
 #endif
-#define AppName "HEM-13-CLEANER"
+#define AppName "HEM-13-CLEANER (Claude)"
 #define AppExe  "HEM13Cleaner.exe"
 
 [Setup]
@@ -15,11 +15,11 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=The Hybrid Elite Mafia
-DefaultDirName={autopf}\Hybrid Elite Mafia\HEM-13-CLEANER
+DefaultDirName={autopf}\Hybrid Elite Mafia\HEM-13-CLEANER Claude
 DefaultGroupName=Hybrid Elite Mafia
 DisableProgramGroupPage=yes
 OutputDir=..\dist
-OutputBaseFilename=HEM-13-CLEANER-Setup-{#AppVersion}
+OutputBaseFilename=HEM-13-CLEANER-Claude-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
@@ -40,9 +40,9 @@ Source: "..\build\Release\presets\*";        DestDir: "{app}\presets"; Flags: ig
 Source: "..\build\VST3\Release\HEM13Cleaner.vst3\*"; DestDir: "{commoncf64}\VST3\HEM13Cleaner.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\HEM-13-CLEANER";           Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
-Name: "{group}\Uninstall HEM-13-CLEANER"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\HEM-13-CLEANER";     Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\{#AppName}";           Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#AppName}";     Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "Open HEM-13-CLEANER now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "Open {#AppName} now"; Flags: nowait postinstall skipifsilent
