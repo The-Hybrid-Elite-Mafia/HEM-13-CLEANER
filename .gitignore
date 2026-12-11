@@ -1,7 +1,2 @@
 build/
-build-*/
-__pycache__/
-*.pdb
-*.obj
-*.exe
-*.out
+dist/

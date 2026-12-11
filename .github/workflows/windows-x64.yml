@@ -1,27 +1,36 @@
-name: HEM-13-CLEANER Windows x64
+name: HEM-13-CLEANER Windows x64 + Installer
 on:
+  push:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
     runs-on: windows-2022
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Configure
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DENABLE_AI_WORKER=OFF -DBUILD_TESTING=ON
+      - name: Configure (MSVC)
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DENABLE_AI_WORKER=OFF -DHEM13_BUILD_VST3=ON -DHEM13_BUILD_TESTS=ON
       - name: Compile
-        run: cmake --build build --config Release --parallel 2
+        run: cmake --build build --config Release --parallel 4
       - name: Verify
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: Save Windows standalone and assets
+      - name: List what was built
+        shell: pwsh
+        run: |
+          Get-ChildItem build\Release -File | Select-Object Name,Length
+          Get-ChildItem build\VST3\Release -Recurse | Select-Object FullName,Length
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=0.2.0 installer\HEM13Cleaner.iss
+          Get-ChildItem dist
+      - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: HEM-13-CLEANER-Windows-x64
-          path: |
-            build/Release/hem13_cleaner.exe
-            build/Release/hem13_cli.exe
-            build/Release/assets/faceplate.png
-            build/Release/assets/control_atlas.png
+          name: HEM-13-CLEANER-Setup
+          path: dist/*.exe
           if-no-files-found: error

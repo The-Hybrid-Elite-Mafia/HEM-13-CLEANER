@@ -1,0 +1,78 @@
+; HEM-13-CLEANER set file — lead/back vocal starter thresholds.
+; Human-readable INI. Keys are manifest stem parameter keys. Any key not listed
+; in a section falls back to the manifest zero/neutral value (engine bypassed).
+; Starting points only: back off if the vocal turns hollow or watery.
+[meta]
+name = vocal_clean
+role = vocal
+
+[safe]
+dc.on = 1
+dc.cutoff = 10
+dc.bypass = 0
+; roll off sub-rumble below the fundamental (80-100 Hz starting check)
+hplp.hp_hz = 90
+hplp.lp_hz = 18000
+hplp.slope = 0
+hplp.bypass = 0
+; conservative MCRA cap: -8 dB max reduction relative to the quiet-gap floor
+mcra.threshold = 7
+mcra.attenuation = 8
+mcra.release = 150
+mcra.smoothing = 30
+mcra.bypass = 0
+; tail reference ~350 ms before manual trimming
+gate.threshold = -55
+gate.range = 6
+gate.attack = 2
+gate.release = 350
+gate.bypass = 0
+; short 0.5 ms repair window, conservative threshold
+declick.sensitivity = 20
+declick.width = 0.5
+declick.reduction = 60
+declick.bypass = 0
+; de-ess starting reference 6.5 kHz
+deess.frequency = 6500
+deess.threshold = -28
+deess.depth = 5
+deess.bypass = 0
+limiter.ceiling = -0.5
+limiter.release = 80
+limiter.threshold = -2
+limiter.bypass = 0
+
+[heavy]
+dc.on = 1
+dc.cutoff = 15
+dc.bypass = 0
+hplp.hp_hz = 110
+hplp.lp_hz = 16000
+hplp.slope = 1
+hplp.bypass = 0
+mcra.threshold = 6
+mcra.attenuation = 14
+mcra.release = 120
+mcra.smoothing = 50
+mcra.bypass = 0
+gate.threshold = -50
+gate.range = 12
+gate.attack = 1.5
+gate.release = 300
+gate.bypass = 0
+declick.sensitivity = 35
+declick.width = 1.0
+declick.reduction = 85
+declick.bypass = 0
+notch.frequency = 6800
+notch.q = 6
+notch.cut = 4
+notch.bypass = 0
+deess.frequency = 6500
+deess.threshold = -32
+deess.depth = 9
+deess.bypass = 0
+limiter.ceiling = -0.5
+limiter.release = 60
+limiter.threshold = -4
+limiter.bypass = 0

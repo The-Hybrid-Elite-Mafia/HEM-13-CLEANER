@@ -1,0 +1,53 @@
+; HEM-13-CLEANER set file — kick/snare/perc: tighten tails, keep transients.
+; Role clamps keep the high-pass below each drum strip's fundamental.
+[meta]
+name = drums_tight
+role = drums
+
+[safe]
+dc.on = 1
+dc.cutoff = 5
+dc.bypass = 0
+hplp.hp_hz = 35
+hplp.lp_hz = 20000
+hplp.bypass = 0
+gate.threshold = -42
+gate.range = 10
+gate.attack = 0.5
+gate.release = 120
+gate.bypass = 0
+declick.sensitivity = 10
+declick.width = 0.3
+declick.reduction = 50
+declick.bypass = 0
+limiter.ceiling = -0.3
+limiter.release = 40
+limiter.threshold = -1.5
+limiter.bypass = 0
+
+[heavy]
+dc.on = 1
+dc.cutoff = 8
+dc.bypass = 0
+hplp.hp_hz = 40
+hplp.lp_hz = 18000
+hplp.slope = 1
+hplp.bypass = 0
+mcra.threshold = 8
+mcra.attenuation = 10
+mcra.release = 80
+mcra.smoothing = 20
+mcra.bypass = 0
+gate.threshold = -38
+gate.range = 24
+gate.attack = 0.3
+gate.release = 90
+gate.bypass = 0
+declick.sensitivity = 20
+declick.width = 0.3
+declick.reduction = 70
+declick.bypass = 0
+limiter.ceiling = -0.3
+limiter.release = 30
+limiter.threshold = -3
+limiter.bypass = 0

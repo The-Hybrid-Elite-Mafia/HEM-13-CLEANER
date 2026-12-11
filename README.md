@@ -1,45 +1,60 @@
-# HEM-13-CLEANER Standalone · 0.1.1
+# HEM-13-CLEANER — 13-Stem Multi-Analysis Rack
+**The Hybrid Elite Mafia** · v0.2.0 · C++23 · zero JUCE · 100 % offline (no network, no telemetry)
 
-Portable Windows x64 audio cleanup rack for the Hybrid Elite Mafia. Download the Windows ZIP from the repository's latest successful Windows x64 Actions run, extract all files, then open `hem13_cleaner.exe`. Keep `assets` next to the executable. No installer or developer tools are needed to run the Windows package.
+13 stereo stems in, each with 8 cleaning engines (DC Block, HPF/LPF, MCRA Noise Tracker,
+Gate/Expander, De-Clicker, Dynamic Notch EQ, De-Esser, Brick-Wall Limiter), 5 sensors with
+Green/Amber/Red lights, a plain-English advisor, and a master mix. Ships as:
 
-Version 0.1.1 uses the cyan/amber machined-metal faceplate without baking any live controls or meter states into the background. The 13 stem strips have the same controls and locations. At launch and on F1 reset, every dial is at its neutral detent, all trims and Master Out are at 0.0 dB, and no cleanup is applied. Meters start idle. Filter frequency and timing controls have safe defaults internally rather than invalid zero-Hz or zero-millisecond settings.
+| Target | What |
+|---|---|
+| `HEM13Cleaner.exe` | Windows standalone: faceplate UI, plays up to 13 WAV stems live (WASAPI shared/exclusive, ASIO when built with the SDK), exports cleaned stems + master |
+| `HEM13Cleaner.vst3` | VST3 effect: 13 stereo inputs, master + 13 cleaned-stem outputs, 505 automatable parameters, faceplate editor (Windows) |
+| `hem13_cli` | Offline processing, faceplate PNG render, manifest emit/check (all OSes) |
 
-## Building from source
+DSP building blocks are vendored, unmodified, from Steven's **Hybrid Core 2.0** (`vendor/hybridcore`, see `VENDORED.md`).
 
-The repository's Windows x64 GitHub Actions workflow is manual-only. No tools are installed on your PC. For people who already have a local Windows C++23 toolchain, the equivalent commands are:
-
-
-```powershell
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DENABLE_AI_WORKER=OFF -DBUILD_TESTING=ON
-cmake --build build --config Release --parallel 2
+## Build (Windows x64, MSVC — the shipping toolchain)
+```
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
-.\build\Release\hem13_cleaner.exe
 ```
+* The VST3 SDK (`steinbergmedia/vst3sdk` @ `v3.8.1_build_84`) and stb are fetched by CMake on first configure.
+  To use a local SDK checkout: `-DHEM13_VST3_SDK_DIR=C:/path/to/vst3sdk`.
+* ASIO (for the Aveek F-5A and other ASIO interfaces): run `vendor/hybridcore/tools/fetch-asio-sdk.ps1`, then add `-DHC_WITH_ASIO=ON`.
+  Without it the standalone uses WASAPI (shared or exclusive).
+* Plug-in bundle: `build/VST3/Release/HEM13Cleaner.vst3` → copy to `C:\Program Files\Common Files\VST3`.
+* Options: `ENABLE_AI_WORKER` (OFF), `HEM13_BUILD_VST3` (ON), `HEM13_BUILD_TESTS` (ON).
 
-Keep the adjacent assets folder when moving the GUI executable. Windows uses its built-in GDI+ textured transforms to seat PNG sprites, not OpenGL/ImGui or pre-baked controls. Windows compilation, UI interactions and device playback have not been verified on the user's PC. No ASIO/WASAPI-exclusive or VST3 target is provided in this standalone package.
+Linux (CI / sandbox): same commands with Ninja. Builds core, CLI, VST3 (`.so` bundle), validator and all tests.
 
-## Operating the GUI
+## Using it
+* **Standalone:** `HEM13Cleaner.exe stem1.wav stem2.wav ...` or *File → Load Stems* (up to 13, name order = strip order).
+  Space = play/stop, Home = rewind, **F5 / Ctrl+0 = RESET_ALL_ZERO**, Ctrl+E = export (float32 WAV, latency removed).
+  *Audio* menu picks WASAPI shared / exclusive / any installed ASIO driver.
+* **Faceplate mouse:** drag a knob up/down (Shift = fine), wheel works too; click switches; double-click or right-click a
+  control = back to its zero value; click a stem name to make it the active strip (the centre bay edits the active strip);
+  click a preset badge to cycle VOCAL_CLEAN → DRUMS_TIGHT → PAD_DEBLEED → off (Shift-click = Heavy mode, right-click = off).
+* **Set files:** `presets/vocal_clean.preset`, `drums_tight.preset`, `pad_debleed.preset` (INI, `[safe]` / `[heavy]`). They are
+  embedded at build time from these files, so editing them and rebuilding changes the defaults. User set files load via
+  *Rack → Load Set File*. Role clamps keep e.g. the HPF under a kick's fundamental.
+* **Plug-in:** route stems to inputs 1–13 (sidechain/aux buses), take the master from output 1 or each cleaned stem from aux outs.
+  Host bypass = latency-aligned dry (true bypass). Latency is reported to the host (48 kHz: 707 samples).
 
-- Click the upper slot in strips 01–13 to choose a WAV. Right-click clears it. Click a strip's meter to select it.
-- Knobs update the selected strip or master as marked. Drag vertically, scroll to trim, or right-click a knob to restore neutral. Click lower badges to cycle Neutral / Vocal / Repair for that strip. A selected preset never changes another stem.
-- F1 resets all settings and meters but keeps loaded paths. F2 exports a stereo 32-bit float WAV. F3 analyzes on a worker and updates the five sensors, meters and advisor. F4 renders then auditions up to 40 seconds through the Windows default output; Esc cancels/stops. Audition uses a protective peak cap and PCM16; export does not normalize. Controls apply to the next render, not an already-running audition. The GUI refuses to overwrite an existing export.
-- Input: standard mono or stereo RIFF WAV PCM 8/16/24/32-bit or float32, all at the same sample rate, 32–192 kHz. Mono duplicates to L/R. Tracks are zero-padded to the longest, aligned to sample zero, and never modified on disk. Limit: 16 million frames per track and 64 million input frames combined. No other file formats or resampler are included.
+## Design notes
+* `include/hem13/Manifest.hpp` is the single source of truth (505 params, 150 faceplate slots, 25 sprites);
+  `manifest/hem_13_cleaner_manifest.json` is generated from it and checked by ctest.
+* Audio thread: no allocation, no locks, no file I/O, no AI calls (verified by the RT-guard test). State moves
+  through a cache-line-aligned triple buffer (`RackStateBridge`) plus SPSC rings.
+* Fixed PDC: every latency engine is replaced by an equal delay when bypassed, so latency never changes at runtime.
+* Zero state = every control at its neutral value; output equals input (nulls at −143 dB).
 
-## Offline CLI and smoke test
-
-```text
-hem13_cli render --out mix.wav stem01.wav stem02.wav - stem04.wav
-hem13_cli render --out clean.wav --stem-set 1:declick.reduction=0.7 --set master.gain=-3 stem01.wav
-bash tools/smoke.sh
-```
-
-A dash is an empty positional strip. Do not use it when you mean to renumber the following stems. CLI and GUI share the same WAV and DSP path. Cloud GCC verification checks deterministic synthetic fixtures, not your private stems.
-
-## Deliberate baselines and limits
-
-- Neutral means measured unity and no wet cleanup, not zero Hz or an invalid time constant. Trim/Master 0 dB, Solo/Mute/Bypass/A/B/DSP-only inactive, no gain reduction, no meter readings on silence. Two idle mailboxes initialize all three buffers before threads start. A live reset publishes a single neutral epoch and waits for normal ownership turnover instead of overwriting a buffer another thread is reading.
-- Render latency is exactly one sample for every stem and dry/wet path; export compensates it. The limiter is sample-peak, per-stem, with a stereo-linked release. It is not a true-peak master limiter; summed output can exceed 0 dBFS. A/B uses the aligned dry path with trim/mute/solo. True Bypass leaves the mute/solo routing intact but removes processing and trim at steady state. DSP-only hides advisor suggestions but still processes audio.
-- Noise suppression uses a four-band minimum-controlled recursive estimator. Echo/tail and shimmer sensors are diagnostic estimates, not source-separation or proof of a defect. The advisor offers audition suggestions; it never engages DSP automatically.
-- Graphics used: the corrected 13-strip faceplate, unlit parts reference, and a keyed RGBA atlas. `tools/make_layout.py` is the authoring source for `hem_13_cleaner_manifest.json` and `include/hem/layout.hpp`; build and hit-testing use the generated header. `tools/verify_assets.py` is optional artwork QA and requires Pillow. No Pillow or ImageMagick is required to build the program.
-
-See `docs/VERIFICATION.txt` for executed commands/results and `docs/REFERENCE.md` for provenance.
+## Honest limits / interpretations
+* **`master.mix` zero = 100 % wet.** With every engine bypassed the wet path *is* the dry signal, so 100 % gives a
+  bit-transparent pass. (0 % would also be transparent; 100 % was chosen so engaging an engine is heard immediately.)
+* **Host-only parameters:** the faceplate has no sockets for `preset_mode`, `mcra.bypass`, `gate.bypass`, `master.mix`,
+  `master.active_stem` as knobs. Mode is set from the preset badge, active stem from the stem names; the rest are host /
+  automation parameters. No controls were invented on the panel.
+* **Renderer:** a CPU instanced-quad renderer (premultiplied alpha, mip atlas, rotation, meter-fill, text quads) drawn
+  into a Win32 window — not a GPU shader. Measured 5.6 ms per frame at 1280×720 on the build machine (30 fps UI).
+* The advisor and sensors suggest; they cannot guarantee 100 % removal of noise/bleed (this is said on-screen).

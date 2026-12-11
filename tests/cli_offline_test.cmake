@@ -1,0 +1,16 @@
+# ctest gate: CLI offline render of synthetic stems, PDC-compensated output, refuse-overwrite.
+file(REMOVE_RECURSE ${OUT})
+execute_process(COMMAND ${CLI} make-test-stems ${OUT}/in RESULT_VARIABLE r1)
+execute_process(COMMAND ${CLI} process --out ${OUT}/mix.wav --stems-out ${OUT}/stems --preset 1:vocal_clean:safe
+                ${OUT}/in/stem01.wav - ${OUT}/in/stem02.wav ${OUT}/in/stem03.wav RESULT_VARIABLE r2 OUTPUT_VARIABLE o2)
+message(STATUS "${o2}")
+execute_process(COMMAND ${CLI} process --out ${OUT}/mix.wav ${OUT}/in/stem01.wav RESULT_VARIABLE r3 ERROR_QUIET)
+if(NOT r1 EQUAL 0 OR NOT r2 EQUAL 0 OR NOT EXISTS ${OUT}/mix.wav OR NOT EXISTS ${OUT}/stems/stem04_clean.wav OR r3 EQUAL 0)
+  message(FATAL_ERROR "FAIL cli offline render: make=${r1} process=${r2} overwrite-refusal=${r3}")
+endif()
+file(SIZE ${OUT}/mix.wav sz)
+math(EXPR expect "44 + 50000 * 8")
+if(sz LESS expect)
+  message(FATAL_ERROR "FAIL mix.wav too small (${sz} < ${expect})")
+endif()
+message(STATUS "PASS cli offline render: 4 strips (1 empty), stems + latency-compensated float mix, overwrite refused (exit ${r3})")

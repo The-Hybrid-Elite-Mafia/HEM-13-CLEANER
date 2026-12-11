@@ -1,0 +1,62 @@
+; HEM-13-CLEANER set file — pads/keys/synth: reduce stem bleed and mud.
+; Meters flag statistical anomalies; baked-in bleed cannot be guaranteed gone.
+[meta]
+name = pad_debleed
+role = pad
+
+[safe]
+dc.on = 1
+dc.cutoff = 10
+dc.bypass = 0
+hplp.hp_hz = 100
+hplp.lp_hz = 16000
+hplp.bypass = 0
+mcra.threshold = 6
+mcra.attenuation = 10
+mcra.release = 250
+mcra.smoothing = 40
+mcra.bypass = 0
+gate.threshold = -55
+gate.range = 8
+gate.attack = 5
+gate.release = 600
+gate.bypass = 0
+notch.frequency = 250
+notch.q = 2
+notch.cut = 3
+notch.bypass = 0
+limiter.ceiling = -0.5
+limiter.release = 120
+limiter.threshold = -1
+limiter.bypass = 0
+
+[heavy]
+dc.on = 1
+dc.cutoff = 12
+dc.bypass = 0
+hplp.hp_hz = 140
+hplp.lp_hz = 14000
+hplp.slope = 1
+hplp.bypass = 0
+mcra.threshold = 5
+mcra.attenuation = 16
+mcra.release = 200
+mcra.smoothing = 60
+mcra.bypass = 0
+gate.threshold = -50
+gate.range = 15
+gate.attack = 4
+gate.release = 450
+gate.bypass = 0
+notch.frequency = 250
+notch.q = 2
+notch.cut = 6
+notch.bypass = 0
+deess.frequency = 7000
+deess.threshold = -34
+deess.depth = 6
+deess.bypass = 0
+limiter.ceiling = -0.5
+limiter.release = 100
+limiter.threshold = -2
+limiter.bypass = 0
