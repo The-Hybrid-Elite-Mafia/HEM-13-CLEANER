@@ -1,0 +1,4 @@
+# Presets and the manifest are compared byte-for-byte by the tests:
+# keep LF endings on Windows checkouts too.
+*.preset text eol=lf
+*.json text eol=lf
