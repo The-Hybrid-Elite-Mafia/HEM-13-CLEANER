@@ -13,7 +13,7 @@ BEGIN_FACTORY_DEF("The Hybrid Elite Mafia", "", "", 1)
               "HEM-13-CLEANER GPT",
               0,                                   // single component: not distributable
               "Fx|Restoration",
-              "0.1.2",
+              "0.1.3",
               kVstVersionString,
               hemgpt::GptEffect::createInstance,
               nullptr)

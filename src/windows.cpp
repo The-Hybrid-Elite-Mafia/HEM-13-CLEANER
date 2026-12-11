@@ -1,5 +1,7 @@
 #ifdef _WIN32
 #include "hem/session.hpp"
+#include "rack/PluginRackWindow.hpp"
+#include "vst/InsertChain.hpp"
 #include <windows.h>
 #include <windowsx.h>
 #include <commdlg.h>
@@ -23,8 +25,8 @@
 namespace {
 using namespace Gdiplus;
 using namespace hem;
-constexpr UINT refresh=WM_APP+1, finished=WM_APP+2;
-constexpr unsigned resetId=1, exportId=2, analyzeId=3, auditionId=4, stopId=5;
+constexpr UINT refresh=WM_APP+1, finished=WM_APP+2, rackTimer=WM_APP+3;
+constexpr unsigned resetId=1, exportId=2, analyzeId=3, auditionId=4, stopId=5, pluginsId=6;
 float magnitude(Stereo v){return std::max(std::abs(v.l),std::abs(v.r));}
 constexpr unsigned index(std::string_view id){return static_cast<unsigned>(slotIndex(id));}
 std::wstring ww(std::string_view x){return {x.begin(),x.end()};}
@@ -43,7 +45,7 @@ struct ImageTransform {
         return -1;
     }
 };
-struct Notice {int mode{};std::wstring error;std::vector<char> playback;};
+struct Notice {int mode{};std::wstring error;std::vector<char> playback;int plugins{};};
 class Window {
     HWND hwnd_{};
     std::filesystem::path assets_;
@@ -60,7 +62,11 @@ class Window {
     float initial_{};
     ImageTransform t_;
     std::vector<char> playback_;
-    std::wstring status_=L"Load WAV stems by clicking the upper black slots.  F1 Reset   F2 Export   F3 Analyze   F4 Audition   Esc Stop";
+    // Plug-in rack: up to 6 of the user's VST3 plug-ins on the master output,
+    // applied to Audition and Export (Analyze meters show the cleanup alone).
+    hem::vst::InsertChain chain_;
+    std::unique_ptr<hem::rack::PluginRackWindow> rack_;
+    std::wstring status_=L"Load WAV stems by clicking the upper black slots.  F1 Reset   F2 Export   F3 Analyze   F4 Audition   F5 Plug-ins   Esc Stop";
     void text(Graphics& g,const std::wstring& s,RectF r,float size,Color c,bool vertical=false) {
         FontFamily family(L"Segoe UI");Font font(&family,std::clamp(size,7.f,17.f),FontStyleRegular,UnitPixel);
         SolidBrush ink(c);StringFormat fmt;fmt.SetAlignment(StringAlignmentCenter);
@@ -216,8 +222,9 @@ class Window {
         worker_=std::jthread([this,path,p,save,mode]{
             auto notice=std::make_unique<Notice>();notice->mode=static_cast<int>(mode);
             try{
-                const auto result=hem::render(path,p,&cancel_,[this](const auto& m){uiMeters_.publish(m);});
+                auto result=hem::render(path,p,&cancel_,[this](const auto& m){uiMeters_.publish(m);});
                 if(cancel_.load())throw std::runtime_error("Cancelled");
+                if(mode!=analyzeId)notice->plugins=applyRack(result);
                 if(mode==exportId){
                     if(std::filesystem::exists(save))throw std::runtime_error("Output already exists; pick a new name.");
                     hem::saveWav(save,result.rate,result.samples);
@@ -227,8 +234,35 @@ class Window {
         });
         InvalidateRect(hwnd_,nullptr,FALSE);
     }
+    // Runs the rendered mix through the plug-in rack (worker thread; the rack
+    // window refuses edits while busy_). Latency is compensated so the
+    // result lines up with the original. Returns how many plug-ins ran.
+    int applyRack(RenderResult& R){
+        const int count=chain_.occupiedCount();
+        if(count==0||R.samples.empty()||R.rate==0)return 0;
+        std::string err;
+        if(!chain_.setProcessSetup({static_cast<double>(R.rate),512,true},err))
+            throw std::runtime_error("A plug-in refused the sample rate: "+err);
+        const auto lat=static_cast<std::size_t>(std::max(0,chain_.latencySamples()));
+        const std::size_t n=R.samples.size(), total=n+lat;
+        std::vector<float> l(512),r(512);
+        std::vector<Stereo> out;out.reserve(n);
+        hem::vst::TransportInfo t;t.playing=true;
+        for(std::size_t off=0;off<total&&!cancel_.load();off+=512){
+            const std::size_t k=std::min<std::size_t>(512,total-off);
+            for(std::size_t i=0;i<k;++i){const bool in=off+i<n;l[i]=in?R.samples[off+i].l:0.f;r[i]=in?R.samples[off+i].r:0.f;}
+            chain_.process(l.data(),r.data(),static_cast<int>(k),t);
+            t.samplePosition+=static_cast<std::int64_t>(k);
+            for(std::size_t i=0;i<k;++i)if(off+i>=lat&&out.size()<n)out.push_back({l[i],r[i]});
+        }
+        if(cancel_.load())throw std::runtime_error("Cancelled");
+        R.samples=std::move(out);
+        return count;
+    }
+    void showRack(){if(rack_)rack_->show(hwnd_);}
     void action(unsigned command) {
         if(command==stopId){cancel_.store(true);stopSound();return;}
+        if(command==pluginsId){showRack();return;}
         if(busy_)return;
         if(command==resetId){
             stopSound();bridge_.resetAllToZero();selected_=0;meters_={};status_=L"READY / ZEROED. Loaded WAV files kept.";
@@ -271,9 +305,20 @@ public:
         AppendMenuW(menu,MF_STRING,analyzeId,L"Analyze (F3)");
         AppendMenuW(menu,MF_STRING,auditionId,L"Audition (F4)");
         AppendMenuW(menu,MF_STRING,stopId,L"Stop (Esc)");
-        hwnd_=CreateWindowExW(0,c.lpszClassName,L"THE HYBRID ELITE MAFIA | HEM-13-CLEANER 0.1.1",
+        AppendMenuW(menu,MF_STRING,pluginsId,L"Plug-ins (F5)");
+        hwnd_=CreateWindowExW(0,c.lpszClassName,L"THE HYBRID ELITE MAFIA | HEM-13-CLEANER GPT 0.1.3",
             WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1380,810,nullptr,menu,h,this);
-        return hwnd_!=nullptr;
+        if(!hwnd_)return false;
+        std::string err;
+        chain_.setProcessSetup({48000.0,512,true},err);
+        rack_=std::make_unique<hem::rack::PluginRackWindow>(chain_,
+            hem::rack::appDataFile(L"HEM-13-CLEANER GPT",L"vst3_cache.json"),
+            hem::rack::PluginRackWindow::Callbacks{
+                [this]{return busy_;},
+                [this](const std::string& m){if(!busy_){status_=fromUtf8(m.c_str());InvalidateRect(hwnd_,nullptr,FALSE);}}});
+        rack_->startScan(false);
+        SetTimer(hwnd_,rackTimer,40,nullptr);
+        return true;
     }
     static LRESULT CALLBACK route(HWND h,UINT m,WPARAM w,LPARAM l){
         Window* self=reinterpret_cast<Window*>(GetWindowLongPtrW(h,GWLP_USERDATA));
@@ -293,6 +338,7 @@ public:
         }
         case WM_KEYDOWN:
             if(w>=VK_F1&&w<=VK_F4)action(static_cast<unsigned>(w-VK_F1+1));
+            else if(w==VK_F5)action(pluginsId);
             else if(w==VK_ESCAPE)action(stopId);
             return 0;
         case WM_COMMAND:action(LOWORD(w));return 0;
@@ -317,17 +363,20 @@ public:
         case WM_RBUTTONDOWN:click(GET_X_LPARAM(l),GET_Y_LPARAM(l),true);return 0;
         case WM_LBUTTONUP:if(drag_>=0)ReleaseCapture();drag_=-1;return 0;
         case WM_CAPTURECHANGED:drag_=-1;return 0;
-        case WM_TIMER:if(w==refresh&&busy_){meters_=uiMeters_.latest();InvalidateRect(hwnd_,nullptr,FALSE);}return 0;
+        case WM_TIMER:
+            if(w==refresh&&busy_){meters_=uiMeters_.latest();InvalidateRect(hwnd_,nullptr,FALSE);}
+            if(w==rackTimer&&rack_)rack_->tick();
+            return 0;
         case finished:{
             std::unique_ptr<Notice> a(reinterpret_cast<Notice*>(l));
             if(worker_.joinable())worker_.join();
             busy_=false;meters_=uiMeters_.latest();
             if(!a->error.empty())status_=a->error;
-            else if(a->mode==static_cast<int>(exportId))status_=L"Exported 32-bit float stereo WAV.";
+            else if(a->mode==static_cast<int>(exportId))status_=a->plugins?L"Exported 32-bit float stereo WAV through "+std::to_wstring(a->plugins)+L" plug-in(s).":L"Exported 32-bit float stereo WAV.";
             else if(a->mode==static_cast<int>(auditionId)){
                 playback_=std::move(a->playback);
                 const bool ok=!playback_.empty()&&PlaySoundA(playback_.data(),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT)!=FALSE;
-                status_=ok?L"Auditioning up to 40 seconds. Esc stops.":L"Windows could not start audition playback.";
+                status_=ok?(a->plugins?L"Auditioning up to 40 seconds through "+std::to_wstring(a->plugins)+L" plug-in(s). Esc stops.":L"Auditioning up to 40 seconds. Esc stops."):L"Windows could not start audition playback.";
             }else status_=L"Analysis finished. Meters show the last analyzed block.";
             InvalidateRect(hwnd_,nullptr,FALSE);return 0;
         }
@@ -337,13 +386,16 @@ public:
             {MSG pending;while(PeekMessageW(&pending,hwnd_,finished,finished,PM_REMOVE))
                 delete reinterpret_cast<Notice*>(pending.lParam);}
             DestroyWindow(hwnd_);return 0;
-        case WM_DESTROY:KillTimer(hwnd_,refresh);PostQuitMessage(0);return 0;
+        case WM_DESTROY:KillTimer(hwnd_,refresh);KillTimer(hwnd_,rackTimer);rack_.reset();chain_.clear();PostQuitMessage(0);return 0;
         }
         return DefWindowProcW(hwnd_,m,w,l);
     }
 };
 }
 int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int) {
+    // The plug-in scanner starts this program as its crash-safe helper.
+    if(int probeExit=0;hem::rack::runProbeFromCommandLine(probeExit))return probeExit;
+    const HRESULT co=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     ULONG_PTR token{};Gdiplus::GdiplusStartupInput input;
     if(Gdiplus::GdiplusStartup(&token,&input,nullptr)!=Gdiplus::Ok)return 1;
     wchar_t me[32768]{};
@@ -356,6 +408,8 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int) {
             result=state<0?1:static_cast<int>(m.wParam);
         }
     }
-    Gdiplus::GdiplusShutdown(token);return result;
+    Gdiplus::GdiplusShutdown(token);
+    if(SUCCEEDED(co))CoUninitialize();
+    return result;
 }
 #endif
