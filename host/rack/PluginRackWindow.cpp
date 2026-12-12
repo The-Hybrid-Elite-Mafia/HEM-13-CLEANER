@@ -175,7 +175,7 @@ void PluginRackWindow::create(HWND owner) {
         SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(f ? f : font_), TRUE);
         return c;
     };
-    mk(L"STATIC", L"HYBRID ELITE MAFIA — PLUG-IN RACK", SS_LEFT, 14, 10, 560, 24, 0, bold_);
+    mk(L"STATIC", L"HYBRID ELITE MAFIA \u2014 PLUG-IN RACK", SS_LEFT, 14, 10, 560, 24, 0, bold_);
     mk(L"STATIC", L"Your VST3 plug-ins run here after the cleanup, on the master output: slot 1 first, then 2 ... 6.",
        SS_LEFT, 14, 36, 750, 20, 0, nullptr);
     mk(L"STATIC", L"Find:", SS_LEFT, 14, 68, 40, 22, 0, nullptr);
@@ -238,9 +238,6 @@ void PluginRackWindow::refreshSlots(bool force) {
         shown_[static_cast<std::size_t>(s)] = t;
         SetWindowTextW(slotText_[static_cast<std::size_t>(s)], widen(t).c_str());
         const auto& b = slotBtn_[static_cast<std::size_t>(s)];
-        EnableWindow(b[1], p != nullptr);
-        EnableWindow(b[2], p != nullptr);
-        EnableWindow(b[3], p != nullptr);
         SetWindowTextW(b[2], p && chain_.bypassed(s) ? L"UN-BYPASS" : L"BYPASS");
     }
 }
@@ -271,6 +268,8 @@ void PluginRackWindow::onCommand(int id, int code) {
             const auto row = static_cast<int>(SendMessageW(list_, LB_GETCURSEL, 0, 0));
             const int idx = row >= 0 && row < static_cast<int>(visible_.size()) ? visible_[static_cast<std::size_t>(row)] : -1;
             loadPlugin(idx, slot, msg);
+        } else if (!chain_.plugin(slot)) {
+            msg = "Slot " + std::to_string(slot + 1) + " is empty. Pick a plug-in in the list, then LOAD SELECTED.";
         } else if (auto* p = chain_.plugin(slot)) {
             if (what == 1) {
                 std::string err;

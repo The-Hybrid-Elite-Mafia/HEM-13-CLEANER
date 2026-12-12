@@ -3,7 +3,7 @@
 ; Also installs the "HEM-13-CLEANER GPT" VST3 plug-in into the Windows VST3 folder.
 
 #ifndef AppVersion
-  #define AppVersion "0.1.3"
+  #define AppVersion "0.1.4"
 #endif
 #define AppName "HEM-13-CLEANER (GPT)"
 #define AppExe  "hem13_cleaner.exe"

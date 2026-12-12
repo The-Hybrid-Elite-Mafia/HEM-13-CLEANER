@@ -306,7 +306,7 @@ public:
         AppendMenuW(menu,MF_STRING,auditionId,L"Audition (F4)");
         AppendMenuW(menu,MF_STRING,stopId,L"Stop (Esc)");
         AppendMenuW(menu,MF_STRING,pluginsId,L"Plug-ins (F5)");
-        hwnd_=CreateWindowExW(0,c.lpszClassName,L"THE HYBRID ELITE MAFIA | HEM-13-CLEANER GPT 0.1.3",
+        hwnd_=CreateWindowExW(0,c.lpszClassName,L"THE HYBRID ELITE MAFIA | HEM-13-CLEANER GPT 0.1.4",
             WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1380,810,nullptr,menu,h,this);
         if(!hwnd_)return false;
         std::string err;
