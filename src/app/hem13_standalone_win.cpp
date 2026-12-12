@@ -525,7 +525,7 @@ bool App::create(HINSTANCE inst, int show) {
     RegisterClassExW(&wc);
     RECT r{0, 0, 1600, 900};
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, TRUE);
-    frame_ = CreateWindowExW(0, wc.lpszClassName, L"HYBRID ELITE MAFIA \u2014 HEM-13-CLEANER (Claude) 0.2.1", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+    frame_ = CreateWindowExW(0, wc.lpszClassName, L"HYBRID ELITE MAFIA \u2014 HEM-13-CLEANER (Claude) 0.2.2", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                              CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr, nullptr, inst, this);
     if (!frame_) return false;
     buildMenu();
